@@ -26,11 +26,12 @@ for k in "${HDRS[@]}"; do
             echo "$out" | tail -n 15
             continue
         fi
-        make -s -C "/w/$m/driver" KDIR="$k" clean >/dev/null 2>&1
-        w="$(make -s -C "/w/$m/driver" KDIR="$k" W=1 2>&1 | grep -E 'warning:|error:' | sed 's#/w/##')"
-        if [ -n "$w" ]; then
+        if ! w="$(make -s -C "/w/$m/driver" KDIR="$k" clean 2>&1 &&
+                   make -s -C "/w/$m/driver" KDIR="$k" W=1 2>&1)"; then
+            fail "$kv $m W=1 빌드"
+            printf '%s\n' "$w"
+        elif grep -E 'warning:|error:' <<< "$w"; then
             warn "$kv $m W=1 경고"
-            echo "$w" | head -n 10
         fi
     done
 done
@@ -106,17 +107,16 @@ pass "셸 스크립트 ${n}개 문법 확인"
 
 echo
 echo "== 5. 과제 규칙: GPIO는 레지스터로 직접 제어 (gpiod, WiringPi, 커널 기존 드라이버 금지)"
-for m in "${MODS[@]}"; do
-    c="/src/$m/driver/$m.c"
-    used="$(grep -oE 'gpiod_[a-z_]+|wiringPi[A-Za-z]*' "$c" | sort -u | tr '\n' ' ')"
-    if [ -n "$used" ]; then
-        warn "$m.c: $used"
-    elif grep -q ioremap "$c"; then
-        pass "$m.c: ioremap으로 레지스터 직접 제어"
-    else
-        warn "$m.c: GPIO 접근 방식을 못 찾음"
-    fi
-done
+if bash /src/my-pi/check_gpio_source.sh; then
+    pass "네 드라이버가 BCM2711 MMIO 사용"
+else
+    fail "GPIO 직접 제어 방식 검사"
+fi
+if python3 /src/my-pi/check_gpio_mmio.py; then
+    pass "BCM2711 가짜 레지스터 검사"
+else
+    fail "BCM2711 가짜 레지스터 검사"
+fi
 
 echo
 echo "== 결과: PASS $PASS, FAIL $FAIL, WARN $WARN"
