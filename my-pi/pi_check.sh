@@ -84,6 +84,22 @@ preflight() {
             exit 1
         fi
     fi
+    # 드라이버는 입력 모드가 아닌 핀을 거절함(-EBUSY). 팀 모듈이 없는데 출력이나 ALT로 남은 핀을 미리 알려 줌
+    if command -v pinctrl >/dev/null && [ -z "$(loaded)" ]; then
+        local p mode busy=""
+        for p in ${OUT_PINS//,/ } ${BTN_PINS//,/ }; do
+            mode="$(pinctrl get "$p" | awk '{print $2}')"
+            if [ -n "$mode" ] && [ "$mode" != ip ]; then
+                busy="$busy GPIO$p($mode)"
+            fi
+        done
+        if [ -n "$busy" ]; then
+            echo "!! 입력 모드가 아닌 프로젝트 핀:$busy" >&2
+            echo "   이전 실습 드라이버나 다른 프로그램이 남긴 설정이라 insmod가 Device or resource busy로 실패함" >&2
+            echo "   재부팅하거나, 다른 것이 안 쓰는 걸 확인한 뒤 pinctrl set <핀번호> ip 로 입력으로 돌림" >&2
+            exit 1
+        fi
+    fi
 }
 
 need_unloaded() {   # 팀 check 스크립트는 직접 insmod하므로 이미 적재돼 있으면 실패함

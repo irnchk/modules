@@ -108,11 +108,18 @@ echo
 echo "== 5. 과제 규칙: GPIO는 레지스터로 직접 제어 (gpiod, WiringPi, 커널 기존 드라이버 금지)"
 for m in "${MODS[@]}"; do
     c="/src/$m/driver/$m.c"
-    used="$(grep -oE 'gpiod_[a-z_]+|wiringPi[A-Za-z]*' "$c" | sort -u | tr '\n' ' ')"
+    # 드라이버가 include하는 저장소 안 헤더(common/...)까지 같이 봄
+    files=("$c")
+    while IFS= read -r inc; do
+        f="$(cd "$(dirname "$c")" && realpath -m "$inc")"
+        [ -f "$f" ] && files+=("$f")
+    done < <(grep -oE '^#include "[^"]+"' "$c" | cut -d'"' -f2)
+    used="$(cat "${files[@]}" | grep -oE 'gpiod_[a-z_]+|gpio_request[a-z_]*|wiringPi[A-Za-z]*' | sort -u | tr '\n' ' ')"
+    where="$(for f in "${files[@]}"; do echo "${f#/src/}"; done | tr '\n' ' ')"
     if [ -n "$used" ]; then
         warn "$m.c: $used"
-    elif grep -q ioremap "$c"; then
-        pass "$m.c: ioremap으로 레지스터 직접 제어"
+    elif cat "${files[@]}" | grep -q ioremap; then
+        pass "$m.c: ioremap으로 레지스터 직접 제어 ($where)"
     else
         warn "$m.c: GPIO 접근 방식을 못 찾음"
     fi
