@@ -119,5 +119,13 @@ else
 fi
 
 echo
+echo "== 6. GPIO 보조 진단"
+if bash /src/my-pi/check_gpio_preflight.sh; then
+    pass "Pi 점검 스크립트의 GPIO 보조 진단"
+else
+    fail "Pi 점검 스크립트의 GPIO 보조 진단"
+fi
+
+echo
 echo "== 결과: PASS $PASS, FAIL $FAIL, WARN $WARN"
 [ "$FAIL" = 0 ]

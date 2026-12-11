@@ -44,6 +44,9 @@ exec > >(tee -a "$LOG") 2>&1
 
 # Pi에서 실행할 명령 앞에 붙일 설정과 인자 (따옴표 처리)
 remote_env="PI_BASE=$(printf '%q' "$PI_BASE") KDIR=$(printf '%q' "$PI_KDIR")"
+if [ "${FORCE:-0}" = 1 ]; then
+    remote_env="$remote_env FORCE=1"
+fi
 remote_args=""
 for a in "$@"; do
     remote_args="$remote_args $(printf '%q' "$a")"

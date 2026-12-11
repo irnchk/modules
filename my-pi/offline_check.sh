@@ -5,6 +5,7 @@
 #   3. application 모의 운행 (--mock) 시나리오
 #   4. 저장소의 모든 셸 스크립트 문법 (bash -n)
 #   5. 과제 규칙 및 가짜 레지스터를 사용한 MMIO 동작 확인
+#   6. Pi 점검 스크립트의 GPIO 보조 진단 확인
 # 실행: bash my-pi/offline_check.sh   (처음 한 번은 빌드 이미지를 만드느라 몇 분 걸림)
 # 화면 내용은 my-pi/logs/<날짜>-offline.log에도 남음
 set -euo pipefail

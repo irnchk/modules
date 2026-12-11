@@ -24,7 +24,7 @@ trap 'rm -rf "$WORK"' EXIT
 NAMES=(buzzer button dot_matrix 7_segment)      # 커널 안 이름 (파일 이름의 - 가 _ 로)
 BTN_PINS=5,6,12,16,13,26
 OUT_PINS=17,27,18,23,24,25,22
-SPARE_PINS=9,19,21                               # 프로젝트에서 안 쓰는 핀, 리본 케이블 방향 확인용
+SPARE_PINS=9,19,21                               # 프로젝트에서 안 쓰는 핀, 부팅 후 보조 진단용
 RESULTS=()
 
 usage() {
@@ -37,12 +37,14 @@ record() {      # record <항목> <PASS|FAIL|LOOK|SKIP> [설명]
 }
 
 pins() {        # pins <쉼표 목록>
-    if command -v pinctrl >/dev/null; then
-        pinctrl get "$1"
+    local out
+    if command -v pinctrl >/dev/null && out="$(pinctrl get "$1")"; then
+        printf '%s\n' "$out"
     elif command -v raspi-gpio >/dev/null; then
         raspi-gpio get "$1"
     else
-        echo "(pinctrl, raspi-gpio 없음)"
+        echo "!! pinctrl 또는 raspi-gpio로 GPIO를 읽지 못함" >&2
+        return 1
     fi
 }
 
@@ -61,7 +63,7 @@ translate() {   # translate <저장소 기준 경로>: /home/pi/ 를 $BASE/ 로 
 }
 
 preflight() {
-    local m missing=0
+    local m p levels issue='' missing=0
     for m in buzzer button dot-matrix 7-segment; do
         if [ ! -f "$BASE/driver/$m.ko" ]; then
             echo "!! $BASE/driver/$m.ko 없음" >&2
@@ -76,10 +78,22 @@ preflight() {
         echo "   먼저 빌드: bash my-pi/pi_build.sh" >&2
         exit 1
     fi
-    if pins "$SPARE_PINS" | grep -q '| hi'; then
-        pins "$SPARE_PINS"
-        echo "!! 안 쓰는 핀 9, 19, 21 중에 hi가 있음: 리본 케이블이 거꾸로면 GPIO에 5V가 들어감" >&2
-        echo "   전원을 뽑고 케이블 방향(빨간 줄 = 1번 핀)을 확인. 괜찮은 걸 확인했으면 FORCE=1로 다시" >&2
+    if ! levels="$(pins "$SPARE_PINS")"; then
+        issue='GPIO 상태를 읽지 못함'
+    elif grep -Eq '\|[[:space:]]*hi([[:space:]]|$)|level=1([[:space:]]|$)' <<< "$levels"; then
+        issue='미사용 GPIO에서 HIGH가 관측됨'
+    else
+        for p in ${SPARE_PINS//,/ }; do
+            if ! grep -Eq "^[[:space:]]*${p}:.*\|[[:space:]]*lo([[:space:]]|$)|^[[:space:]]*GPIO[[:space:]]+${p}:[[:space:]]+level=0([[:space:]]|$)" <<< "$levels"; then
+                issue="GPIO $p 레벨을 확인하지 못함"
+                break
+            fi
+        done
+    fi
+    if [ -n "$issue" ]; then
+        [ -z "$levels" ] || printf '%s\n' "$levels" >&2
+        echo "!! 보조 진단: $issue" >&2
+        echo "   전원을 끈 뒤 리본 방향과 1번 핀을 확인하세요. 배선과 핀 상태를 별도로 확인한 경우에만 FORCE=1로 재실행하세요." >&2
         if [ "${FORCE:-0}" != 1 ]; then
             exit 1
         fi
